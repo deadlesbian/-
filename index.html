@@ -1,14 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Морской бой</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f8ff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        h1 { color: #2c3e50; }
+        .game-container {
+            display: flex;
+            gap: 40px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .field-wrapper h3 { margin-bottom: 10px; font-size: 1.2em; }
+        .board {
+            display: grid;
+            grid-template-columns: repeat(10, 30px);
+            grid-template-rows: repeat(10, 30px);
+            border: 2px solid #333;
+            background-color: #fff;
+        }
+        .cell {
+            width: 30px;
+            height: 30px;
+            border: 1px solid #ccc;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.8em;
+        }
+        .miss { background-color: #e0e0e0; color: #999; }
+        .hit { background-color: red; color: white; }
+        .ship { background-color: navy; }
+
+        #status-message {
+            margin-top: 20px;
+            font-weight: bold;
+            min-height: 24px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+        button:hover { background-color: #2980b9; }
+    </style>
+</head>
+<body>
+
+    <h1>Морской бой</h1>
+
+    <div id="status-message">Твой ход! Кликни по полю противника.</div>
+
+    <button onclick="restartGame()">Начать заново</button>
+
+    <div class="game-container">
+        <div class="field-wrapper">
+            <h3>Твое поле</h3>
+            <div id="player-board" class="board"></div>
+        </div>
+
+        <div class="field-wrapper">
+            <h3>Поле противника</h3>
+            <div id="enemy-board" class="board"></div>
+        </div>
+    </div>
+
+    <script>
+        const BOARD_SIZE = 10;
+        const SHIP_SIZES = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+
+        let playerBoard = [];
+        let enemyBoard = [];
+        let gameActive = true;
+        let isPlayerTurn = true;
+
+        function initBoards() {
+            playerBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+            enemyBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+        }
+
+        function renderBoard(boardId, boardData, isPlayer) {
+            const container = document.getElementById(boardId);
+            container.innerHTML = '';
+            boardData.forEach((row, rowIndex) => {
+                row.forEach((cell, colIndex) => {
+                    const cellDiv = document.createElement('div');
+                    cellDiv.classList.add('cell');
+
+                    if (isPlayer && cell === 1) {
+                        cellDiv.classList.add('ship');
+                    }
+
+                    if (cell === 2) cellDiv.classList.add('miss');
+                    if (cell === 3) cellDiv.classList.add('hit');
+
+                    if (!isPlayer && gameActive && isPlayerTurn) {
+                        cellDiv.addEventListener('click', () => shoot(rowIndex, colIndex));
+                    }
+
+                    container.appendChild(cellDiv);
+                });
+            });
+        }
+
+        function placeShips(board) {
+            for (const size of SHIP_SIZES) {
+                let placed = false;
+                while (!placed) {
+                    const orientation = Math.random() < 0.5 ? 'h' : 'v';
+                    const row = Math.floor(Math.random() * BOARD_SIZE);
+                    const col = Math.floor(Math.random() * BOARD_SIZE);
+                    let ok = true;
+
+                    for (let i = 0; i < size; i++) {
+                        const r = orientation === 'h' ? row : row + i;
+                        const c = orientation === 'h' ? col + i : col;
+
+                        if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) {
+                            ok = false;
+                            break;
+                        }
+
+                        for (let dr = -1; dr <= 1; dr++) {
+                            for (let dc = -1; dc <= 1; dc++) {
+                                const nr = r + dr;
+                                const nc = c + dc;
+                                if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE) {
+                                    if (board[nr][nc] !== 0) {
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!ok) break;
+                        }
+                        if (!ok) break;
+                    }
+
+                    if (ok) {
+                        for (let i = 0; i < size; i++) {
+                            const r = orientation === 'h' ? row : row + i;
+                            const c = orientation === 'h' ? col + i : col;
+                            board[r][c] = 1;
+                        }
+                        placed = true;
+                    }
+                }
+            }
+        }
+
+        function startGame() {
+            initBoards();
+            placeShips(playerBoard);
+            placeShips(enemyBoard);
+            gameActive = true;
+            isPlayerTurn = true;
+            document.getElementById('status-message').innerText = "Твой ход!";
+            renderBoard('player-board', playerBoard, true);
+            renderBoard('enemy-board', enemyBoard, false);
+        }
+
         function shoot(row, col) {
             if (!gameActive || !isPlayerTurn) return;
 
             const cell = enemyBoard[row][col];
-
-            // Если уже стреляли сюда
             if (cell === 2 || cell === 3) return;
 
-            isPlayerTurn = false; // На время хода блокируем клики
+            isPlayerTurn = false;
 
-            if (cell === 1) { // Попадание
+            if (cell === 1) {
                 enemyBoard[row][col] = 3;
                 document.getElementById('status-message').innerText = "ПОПАДАНИЕ!";
                 renderBoard('enemy-board', enemyBoard, false);
@@ -16,7 +192,7 @@
                 if (gameActive) {
                     setTimeout(enemyTurn, 1000);
                 }
-            } else { // Промах
+            } else {
                 enemyBoard[row][col] = 2;
                 document.getElementById('status-message').innerText = "МИМО!";
                 renderBoard('enemy-board', enemyBoard, false);
@@ -27,29 +203,50 @@
         function enemyTurn() {
             if (!gameActive) return;
 
-            let hit = false;
-            // Компьютер ищет случайную ещё не обстрелянную клетку
-            while (!hit) {
+            let done = false;
+            while (!done) {
                 const r = Math.floor(Math.random() * BOARD_SIZE);
                 const c = Math.floor(Math.random() * BOARD_SIZE);
 
                 if (playerBoard[r][c] === 0) {
-                    playerBoard[r][c] = 2; // Промах
+                    playerBoard[r][c] = 2;
                     document.getElementById('status-message').innerText = "Компьютер промахнулся! Твой ход.";
-                    hit = true;
+                    done = true;
                 } else if (playerBoard[r][c] === 1) {
-                    playerBoard[r][c] = 3; // Попадание
+                    playerBoard[r][c] = 3;
                     document.getElementById('status-message').innerText = "КОМПЬЮТЕР ПОПАЛ!";
-                    checkWin();
-                    hit = true;
+                    done = true;
                 }
             }
+
             renderBoard('player-board', playerBoard, true);
+            checkWin();
             if (gameActive) {
                 isPlayerTurn = true;
-                // ГЛАВНОЕ ИСПРАВЛЕНИЕ: перерисовываем и поле противника,
-                // чтобы клики по нему снова заработали
                 renderBoard('enemy-board', enemyBoard, false);
             }
         }
 
+        function checkWin() {
+            const enemyShipsLeft = enemyBoard.flat().filter(cell => cell === 1).length;
+            if (enemyShipsLeft === 0) {
+                gameActive = false;
+                document.getElementById('status-message').innerText = "ПОЗДРАВЛЯЮ! ТЫ ПОБЕДИЛ! 🎉";
+                return;
+            }
+
+            const playerShipsLeft = playerBoard.flat().filter(cell => cell === 1).length;
+            if (playerShipsLeft === 0) {
+                gameActive = false;
+                document.getElementById('status-message').innerText = "ТЫ ПРОИГРАЛ. Все твои корабли потоплены.";
+            }
+        }
+
+        function restartGame() {
+            startGame();
+        }
+
+        startGame();
+    </script>
+</body>
+</html>
