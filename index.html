@@ -41,6 +41,7 @@
         }
         .miss { background-color: #e0e0e0; color: #999; }
         .hit { background-color: red; color: white; }
+        .sunk { background-color: #555; color: white; }
         .ship { background-color: navy; }
 
         #status-message {
@@ -87,12 +88,16 @@
 
         let playerBoard = [];
         let enemyBoard = [];
+        let playerShips = [];
+        let enemyShips = [];
         let gameActive = true;
         let isPlayerTurn = true;
 
         function initBoards() {
             playerBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
             enemyBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+            playerShips = [];
+            enemyShips = [];
         }
 
         function renderBoard(boardId, boardData, isPlayer) {
@@ -103,12 +108,18 @@
                     const cellDiv = document.createElement('div');
                     cellDiv.classList.add('cell');
 
-                    if (isPlayer && cell === 1) {
-                        cellDiv.classList.add('ship');
-                    }
-
+                    if (isPlayer && cell === 1) cellDiv.classList.add('ship');
                     if (cell === 2) cellDiv.classList.add('miss');
-                    if (cell === 3) cellDiv.classList.add('hit');
+                    if (cell === 3) {
+                        // Если корабль вокруг этой клетки потоплен — красим серым
+                        const ships = isPlayer ? playerShips : enemyShips;
+                        const sunkShip = ships.find(s =>
+                            s.hits >= s.cells.length &&
+                            s.cells.some(c => c[0] === rowIndex && c[1] === colIndex)
+                        );
+                        if (sunkShip) cellDiv.classList.add('sunk');
+                        else cellDiv.classList.add('hit');
+                    }
 
                     if (!isPlayer && gameActive && isPlayerTurn) {
                         cellDiv.addEventListener('click', () => shoot(rowIndex, colIndex));
@@ -119,7 +130,7 @@
             });
         }
 
-        function placeShips(board) {
+        function placeShips(board, shipsList) {
             for (const size of SHIP_SIZES) {
                 let placed = false;
                 while (!placed) {
@@ -127,6 +138,7 @@
                     const row = Math.floor(Math.random() * BOARD_SIZE);
                     const col = Math.floor(Math.random() * BOARD_SIZE);
                     let ok = true;
+                    const cells = [];
 
                     for (let i = 0; i < size; i++) {
                         const r = orientation === 'h' ? row : row + i;
@@ -151,24 +163,45 @@
                             if (!ok) break;
                         }
                         if (!ok) break;
+                        cells.push([r, c]);
                     }
 
                     if (ok) {
-                        for (let i = 0; i < size; i++) {
-                            const r = orientation === 'h' ? row : row + i;
-                            const c = orientation === 'h' ? col + i : col;
-                            board[r][c] = 1;
-                        }
+                        for (const [r, c] of cells) board[r][c] = 1;
+                        shipsList.push({ cells: cells, hits: 0 });
                         placed = true;
                     }
                 }
             }
         }
 
+        // Ищет корабль по клетке
+        function findShip(shipsList, row, col) {
+            return shipsList.find(s =>
+                s.cells.some(c => c[0] === row && c[1] === col)
+            );
+        }
+
+        // Проверка попадания: возвращает "hit", "sunk" или "miss"
+        function processShot(board, shipsList, row, col) {
+            const cell = board[row][col];
+            if (cell === 2 || cell === 3) return "already";
+
+            if (cell === 1) {
+                board[row][col] = 3;
+                const ship = findShip(shipsList, row, col);
+                ship.hits++;
+                return ship.hits >= ship.cells.length ? "sunk" : "hit";
+            } else {
+                board[row][col] = 2;
+                return "miss";
+            }
+        }
+
         function startGame() {
             initBoards();
-            placeShips(playerBoard);
-            placeShips(enemyBoard);
+            placeShips(playerBoard, playerShips);
+            placeShips(enemyBoard, enemyShips);
             gameActive = true;
             isPlayerTurn = true;
             document.getElementById('status-message').innerText = "Твой ход!";
@@ -179,23 +212,22 @@
         function shoot(row, col) {
             if (!gameActive || !isPlayerTurn) return;
 
-            const cell = enemyBoard[row][col];
-            if (cell === 2 || cell === 3) return;
+            const result = processShot(enemyBoard, enemyShips, row, col);
+            if (result === "already") return;
 
-            isPlayerTurn = false;
-
-            if (cell === 1) {
-                enemyBoard[row][col] = 3;
-                document.getElementById('status-message').innerText = "ПОПАДАНИЕ!";
-                renderBoard('enemy-board', enemyBoard, false);
-                checkWin();
-                if (gameActive) {
-                    setTimeout(enemyTurn, 1000);
-                }
+            if (result === "hit") {
+                document.getElementById('status-message').innerText = "ПОПАДАНИЕ! Стреляй ещё раз!";
+            } else if (result === "sunk") {
+                document.getElementById('status-message').innerText = "УБИЛ! Корабль потоплен! Стреляй ещё раз!";
             } else {
-                enemyBoard[row][col] = 2;
-                document.getElementById('status-message').innerText = "МИМО!";
-                renderBoard('enemy-board', enemyBoard, false);
+                document.getElementById('status-message').innerText = "МИМО! Ход переходит противнику.";
+                isPlayerTurn = false;
+            }
+
+            renderBoard('enemy-board', enemyBoard, false);
+            checkWin();
+
+            if (gameActive && !isPlayerTurn) {
                 setTimeout(enemyTurn, 1000);
             }
         }
@@ -203,42 +235,44 @@
         function enemyTurn() {
             if (!gameActive) return;
 
-            let done = false;
-            while (!done) {
-                const r = Math.floor(Math.random() * BOARD_SIZE);
-                const c = Math.floor(Math.random() * BOARD_SIZE);
+            const result = processShot(playerBoard, playerShips,
+                Math.floor(Math.random() * BOARD_SIZE),
+                Math.floor(Math.random() * BOARD_SIZE));
 
-                if (playerBoard[r][c] === 0) {
-                    playerBoard[r][c] = 2;
-                    document.getElementById('status-message').innerText = "Компьютер промахнулся! Твой ход.";
-                    done = true;
-                } else if (playerBoard[r][c] === 1) {
-                    playerBoard[r][c] = 3;
-                    document.getElementById('status-message').innerText = "КОМПЬЮТЕР ПОПАЛ!";
-                    done = true;
-                }
+            if (result === "sunk") {
+                document.getElementById('status-message').innerText = "Компьютер ПОТОПИЛ твой корабль! Твой ход.";
+            } else if (result === "hit") {
+                document.getElementById('status-message').innerText = "КОМПЬЮТЕР ПОПАЛ! Он стреляет ещё раз...";
+            } else {
+                document.getElementById('status-message').innerText = "Компьютер промахнулся! Твой ход.";
             }
 
             renderBoard('player-board', playerBoard, true);
             checkWin();
+
             if (gameActive) {
-                isPlayerTurn = true;
-                renderBoard('enemy-board', enemyBoard, false);
+                if (result === "hit") {
+                    // Компьютер попал — стреляет снова
+                    setTimeout(enemyTurn, 1000);
+                } else {
+                    isPlayerTurn = true;
+                    renderBoard('enemy-board', enemyBoard, false);
+                }
             }
         }
 
         function checkWin() {
-            const enemyShipsLeft = enemyBoard.flat().filter(cell => cell === 1).length;
-            if (enemyShipsLeft === 0) {
+            const enemyAlive = enemyShips.some(s => s.hits < s.cells.length);
+            if (!enemyAlive) {
                 gameActive = false;
-                document.getElementById('status-message').innerText = "ПОЗДРАВЛЯЮ! ТЫ ПОБЕДИЛ! 🎉";
+                document.getElementById('status-message').innerText = "ПОЗДРАВЛЯЮ! ФЛОТ ПРОТИВНИКА УНИЧТОЖЕН! 🎉";
                 return;
             }
 
-            const playerShipsLeft = playerBoard.flat().filter(cell => cell === 1).length;
-            if (playerShipsLeft === 0) {
+            const playerAlive = playerShips.some(s => s.hits < s.cells.length);
+            if (!playerAlive) {
                 gameActive = false;
-                document.getElementById('status-message').innerText = "ТЫ ПРОИГРАЛ. Все твои корабли потоплены.";
+                document.getElementById('status-message').innerText = "ТЫ ПРОИГРАЛ. Твой флот потоплен.";
             }
         }
 
