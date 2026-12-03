@@ -93,11 +93,17 @@
         let gameActive = true;
         let isPlayerTurn = true;
 
+        // Память ИИ: очередь клеток для добивания и раненый корабль
+        let aiCandidates = [];
+        let aiWounded = [];
+
         function initBoards() {
             playerBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
             enemyBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
             playerShips = [];
             enemyShips = [];
+            aiCandidates = [];
+            aiWounded = [];
         }
 
         function renderBoard(boardId, boardData, isPlayer) {
@@ -111,7 +117,6 @@
                     if (isPlayer && cell === 1) cellDiv.classList.add('ship');
                     if (cell === 2) cellDiv.classList.add('miss');
                     if (cell === 3) {
-                        // Если корабль вокруг этой клетки потоплен — красим серым
                         const ships = isPlayer ? playerShips : enemyShips;
                         const sunkShip = ships.find(s =>
                             s.hits >= s.cells.length &&
@@ -175,14 +180,12 @@
             }
         }
 
-        // Ищет корабль по клетке
         function findShip(shipsList, row, col) {
             return shipsList.find(s =>
                 s.cells.some(c => c[0] === row && c[1] === col)
             );
         }
 
-        // Проверка попадания: возвращает "hit", "sunk" или "miss"
         function processShot(board, shipsList, row, col) {
             const cell = board[row][col];
             if (cell === 2 || cell === 3) return "already";
@@ -195,6 +198,48 @@
             } else {
                 board[row][col] = 2;
                 return "miss";
+            }
+        }
+
+        // ===== УМНЫЙ ИИ =====
+
+        // Выбор цели: сначала добиваем раненый корабль, потом шахматный поиск
+        function aiPickTarget() {
+            // 1. Есть очередь добивания — берём из неё первую валидную клетку
+            while (aiCandidates.length > 0) {
+                const [r, c] = aiCandidates.shift();
+                if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) continue;
+                if (playerBoard[r][c] === 2 || playerBoard[r][c] === 3) continue;
+                return [r, c];
+            }
+
+            // 2. Свободный поиск: сначала только «шахматные» клетки
+            const open = [];
+            const openParity = [];
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (playerBoard[r][c] === 0) {
+                        open.push([r, c]);
+                        if ((r + c) % 2 === 0) openParity.push([r, c]);
+                    }
+                }
+            }
+            if (open.length === 0) return null;
+            const list = openParity.length > 0 ? openParity : open;
+            return list[Math.floor(Math.random() * list.length)];
+        }
+
+        // Когда корабль потоплен — обводим его водой (корабли не могут стоять вплотную)
+        function aiMarkSunkSurroundings(ship) {
+            for (const [r, c] of ship.cells) {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+                        if (playerBoard[nr][nc] === 0) playerBoard[nr][nc] = 2;
+                    }
+                }
             }
         }
 
@@ -235,24 +280,48 @@
         function enemyTurn() {
             if (!gameActive) return;
 
-            const result = processShot(playerBoard, playerShips,
-                Math.floor(Math.random() * BOARD_SIZE),
-                Math.floor(Math.random() * BOARD_SIZE));
+            const target = aiPickTarget();
+            if (!target) return;
 
-            if (result === "sunk") {
-                document.getElementById('status-message').innerText = "Компьютер ПОТОПИЛ твой корабль! Твой ход.";
-            } else if (result === "hit") {
-                document.getElementById('status-message').innerText = "КОМПЬЮТЕР ПОПАЛ! Он стреляет ещё раз...";
+            const [r, c] = target;
+            const result = processShot(playerBoard, playerShips, r, c);
+            let msg = "";
+
+            if (result === "hit") {
+                aiWounded.push([r, c]);
+                msg = "КОМПЬЮТЕР ПОПАЛ! Он стреляет ещё раз...";
+
+                if (aiWounded.length === 1) {
+                    // Одно попадание — проверяем четырёх соседей
+                    aiCandidates = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+                } else {
+                    // Два и больше — знаем направление, добиваем по линии
+                    const sameRow = aiWounded.every(h => h[0] === r);
+                    if (sameRow) {
+                        const cols = aiWounded.map(h => h[1]);
+                        aiCandidates = [[r, Math.min(...cols) - 1], [r, Math.max(...cols) + 1]];
+                    } else {
+                        const rows = aiWounded.map(h => h[0]);
+                        aiCandidates = [[Math.min(...rows) - 1, c], [Math.max(...rows) + 1, c]];
+                    }
+                }
+            } else if (result === "sunk") {
+                const ship = findShip(playerShips, r, c);
+                aiMarkSunkSurroundings(ship);
+                aiWounded = [];
+                aiCandidates = [];
+                msg = "Компьютер ПОТОПИЛ твой корабль! Твой ход.";
             } else {
-                document.getElementById('status-message').innerText = "Компьютер промахнулся! Твой ход.";
+                msg = "Компьютер промахнулся! Твой ход.";
             }
 
+            document.getElementById('status-message').innerText = msg;
             renderBoard('player-board', playerBoard, true);
             checkWin();
 
             if (gameActive) {
                 if (result === "hit") {
-                    // Компьютер попал — стреляет снова
+                    // Попал — добивает дальше
                     setTimeout(enemyTurn, 1000);
                 } else {
                     isPlayerTurn = true;
