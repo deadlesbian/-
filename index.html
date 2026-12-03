@@ -5,61 +5,143 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Морской бой</title>
     <style>
+        :root {
+            --cell: min(32px, 8.2vw);
+        }
+        * { box-sizing: border-box; }
         body {
             font-family: Arial, sans-serif;
-            background-color: #f0f8ff;
+            background: linear-gradient(160deg, #0b1d33 0%, #123a5c 55%, #0b1d33 100%);
+            color: #dfeaf5;
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 20px;
+            padding: 16px;
+            min-height: 100vh;
+            margin: 0;
         }
-        h1 { color: #2c3e50; }
+        h1 {
+            color: #9fd4ff;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin: 8px 0 4px;
+        }
+        #status-message {
+            margin: 10px 0;
+            font-weight: bold;
+            min-height: 24px;
+            padding: 8px 18px;
+            border-radius: 10px;
+            background: rgba(255,255,255,0.08);
+        }
+        button {
+            padding: 10px 24px;
+            font-size: 15px;
+            cursor: pointer;
+            background: linear-gradient(180deg, #2f89d6, #1f5f9e);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            margin-bottom: 14px;
+        }
+        button:hover { filter: brightness(1.15); }
+
         .game-container {
             display: flex;
-            gap: 40px;
-            margin-top: 20px;
+            gap: 36px;
             flex-wrap: wrap;
             justify-content: center;
         }
-        .field-wrapper h3 { margin-bottom: 10px; font-size: 1.2em; }
+        .field-wrapper {
+            padding: 14px;
+            border-radius: 14px;
+            background: rgba(255,255,255,0.05);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+            transition: box-shadow 0.3s;
+        }
+        .field-wrapper h3 { margin: 0 0 8px; text-align: center; }
+        .field-wrapper.active .board {
+            box-shadow: 0 0 0 3px #f5c04a, 0 0 16px rgba(245,192,74,0.55);
+        }
+
         .board {
             display: grid;
-            grid-template-columns: repeat(10, 30px);
-            grid-template-rows: repeat(10, 30px);
-            border: 2px solid #333;
-            background-color: #fff;
+            grid-template-columns: repeat(11, var(--cell));
+            grid-auto-rows: var(--cell);
+            border: 2px solid #3a5a7d;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #0d2440;
+        }
+        .coord {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.7em;
+            color: #7fa6c9;
+            background: rgba(255,255,255,0.04);
         }
         .cell {
-            width: 30px;
-            height: 30px;
-            border: 1px solid #ccc;
+            border: 1px solid rgba(127,166,201,0.25);
             cursor: pointer;
             display: flex;
             justify-content: center;
             align-items: center;
+            font-size: 0.95em;
+            transition: background 0.15s, transform 0.1s;
+        }
+        #enemy-board .cell:not(.miss):not(.hit):hover {
+            background: #1c4a78;
+            transform: scale(1.08);
+        }
+        .miss {
+            background: #0d2440;
+            color: #5f8ab3;
+        }
+        .miss span { animation: splash 0.4s ease-out; }
+        .hit {
+            background: #8f1d1d;
+            color: #ffd7d7;
+        }
+        .hit span { animation: boom 0.35s ease-out; }
+        .sunk {
+            background: #37414d;
+            color: #ffb0b0;
             font-size: 0.8em;
         }
-        .miss { background-color: #e0e0e0; color: #999; }
-        .hit { background-color: red; color: white; }
-        .sunk { background-color: #555; color: white; }
-        .ship { background-color: navy; }
+        .ship {
+            background: linear-gradient(180deg, #35608f, #22405f);
+            box-shadow: inset 0 0 0 2px rgba(159,212,255,0.35);
+            border-radius: 4px;
+        }
 
-        #status-message {
-            margin-top: 20px;
-            font-weight: bold;
-            min-height: 24px;
+        .fleet {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+            margin-top: 10px;
+            min-height: 12px;
         }
-        button {
-            padding: 10px 20px;
-            font-size: 16px;
-            cursor: pointer;
-            background-color: #3498db;
-            color: white;
-            border: none;
+        .fleet-ship {
+            height: 10px;
             border-radius: 5px;
-            margin-top: 15px;
+            background: linear-gradient(90deg, #6fc2ff, #3a7fc1);
         }
-        button:hover { background-color: #2980b9; }
+        .fleet-ship.sunk {
+            background: #4a4a4a;
+            opacity: 0.4;
+        }
+
+        @keyframes splash {
+            0% { transform: scale(0.2); opacity: 0; }
+            70% { transform: scale(1.3); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes boom {
+            0% { transform: scale(0.3); }
+            50% { transform: scale(1.6); }
+            100% { transform: scale(1); }
+        }
     </style>
 </head>
 <body>
@@ -71,59 +153,83 @@
     <button onclick="restartGame()">Начать заново</button>
 
     <div class="game-container">
-        <div class="field-wrapper">
-            <h3>Твое поле</h3>
+        <div class="field-wrapper active" id="player-panel">
+            <h3>Твой флот</h3>
             <div id="player-board" class="board"></div>
+            <div class="fleet" id="player-fleet"></div>
         </div>
 
-        <div class="field-wrapper">
-            <h3>Поле противника</h3>
+        <div class="field-wrapper" id="enemy-panel">
+            <h3>Флот противника</h3>
             <div id="enemy-board" class="board"></div>
+            <div class="fleet" id="enemy-fleet"></div>
         </div>
     </div>
 
     <script>
         const BOARD_SIZE = 10;
         const SHIP_SIZES = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+        const LETTERS = ['А','Б','В','Г','Д','Е','Ж','З','И','К'];
 
-        let playerBoard = [];
-        let enemyBoard = [];
-        let playerShips = [];
-        let enemyShips = [];
-        let gameActive = true;
-        let isPlayerTurn = true;
+        let playerBoard = [], enemyBoard = [];
+        let playerShips = [], enemyShips = [];
+        let gameActive = true, isPlayerTurn = true;
 
-        // Память ИИ: очередь клеток для добивания и раненый корабль
+        // Память ИИ: очередь добивания и список попаданий по текущему кораблю
         let aiCandidates = [];
         let aiWounded = [];
 
         function initBoards() {
             playerBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
             enemyBoard = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
-            playerShips = [];
-            enemyShips = [];
-            aiCandidates = [];
-            aiWounded = [];
+            playerShips = []; enemyShips = [];
+            aiCandidates = []; aiWounded = [];
         }
+
+        // ===== Отрисовка =====
 
         function renderBoard(boardId, boardData, isPlayer) {
             const container = document.getElementById(boardId);
             container.innerHTML = '';
+
+            const corner = document.createElement('div');
+            corner.className = 'coord';
+            container.appendChild(corner);
+            for (let c = 0; c < BOARD_SIZE; c++) {
+                const d = document.createElement('div');
+                d.className = 'coord';
+                d.textContent = LETTERS[c];
+                container.appendChild(d);
+            }
+
             boardData.forEach((row, rowIndex) => {
+                const num = document.createElement('div');
+                num.className = 'coord';
+                num.textContent = rowIndex + 1;
+                container.appendChild(num);
+
                 row.forEach((cell, colIndex) => {
                     const cellDiv = document.createElement('div');
                     cellDiv.classList.add('cell');
 
                     if (isPlayer && cell === 1) cellDiv.classList.add('ship');
-                    if (cell === 2) cellDiv.classList.add('miss');
+                    if (cell === 2) {
+                        cellDiv.classList.add('miss');
+                        cellDiv.innerHTML = '<span>•</span>';
+                    }
                     if (cell === 3) {
                         const ships = isPlayer ? playerShips : enemyShips;
                         const sunkShip = ships.find(s =>
                             s.hits >= s.cells.length &&
-                            s.cells.some(c => c[0] === rowIndex && c[1] === colIndex)
+                            s.cells.some(p => p[0] === rowIndex && p[1] === colIndex)
                         );
-                        if (sunkShip) cellDiv.classList.add('sunk');
-                        else cellDiv.classList.add('hit');
+                        if (sunkShip) {
+                            cellDiv.classList.add('sunk');
+                            cellDiv.innerHTML = '<span>✕</span>';
+                        } else {
+                            cellDiv.classList.add('hit');
+                            cellDiv.innerHTML = '<span>💥</span>';
+                        }
                     }
 
                     if (!isPlayer && gameActive && isPlayerTurn) {
@@ -134,6 +240,29 @@
                 });
             });
         }
+
+        function renderFleet(fleetId, ships) {
+            const container = document.getElementById(fleetId);
+            container.innerHTML = '';
+            const sorted = [...ships].sort((a, b) => b.cells.length - a.cells.length);
+            sorted.forEach(s => {
+                const d = document.createElement('div');
+                d.className = 'fleet-ship' + (s.hits >= s.cells.length ? ' sunk' : '');
+                d.style.width = (s.cells.length * 9 + 4) + 'px';
+                container.appendChild(d);
+            });
+        }
+
+        function renderAll() {
+            renderBoard('player-board', playerBoard, true);
+            renderBoard('enemy-board', enemyBoard, false);
+            renderFleet('player-fleet', playerShips);
+            renderFleet('enemy-fleet', enemyShips);
+            document.getElementById('player-panel').classList.toggle('active', gameActive && isPlayerTurn);
+            document.getElementById('enemy-panel').classList.toggle('active', gameActive && !isPlayerTurn);
+        }
+
+        // ===== Игровая логика =====
 
         function placeShips(board, shipsList) {
             for (const size of SHIP_SIZES) {
@@ -148,21 +277,13 @@
                     for (let i = 0; i < size; i++) {
                         const r = orientation === 'h' ? row : row + i;
                         const c = orientation === 'h' ? col + i : col;
-
-                        if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) {
-                            ok = false;
-                            break;
-                        }
+                        if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) { ok = false; break; }
 
                         for (let dr = -1; dr <= 1; dr++) {
                             for (let dc = -1; dc <= 1; dc++) {
-                                const nr = r + dr;
-                                const nc = c + dc;
-                                if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE) {
-                                    if (board[nr][nc] !== 0) {
-                                        ok = false;
-                                        break;
-                                    }
+                                const nr = r + dr, nc = c + dc;
+                                if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] !== 0) {
+                                    ok = false; break;
                                 }
                             }
                             if (!ok) break;
@@ -181,15 +302,12 @@
         }
 
         function findShip(shipsList, row, col) {
-            return shipsList.find(s =>
-                s.cells.some(c => c[0] === row && c[1] === col)
-            );
+            return shipsList.find(s => s.cells.some(p => p[0] === row && p[1] === col));
         }
 
         function processShot(board, shipsList, row, col) {
             const cell = board[row][col];
             if (cell === 2 || cell === 3) return "already";
-
             if (cell === 1) {
                 board[row][col] = 3;
                 const ship = findShip(shipsList, row, col);
@@ -201,47 +319,94 @@
             }
         }
 
-        // ===== УМНЫЙ ИИ =====
-
-        // Выбор цели: сначала добиваем раненый корабль, потом шахматный поиск
-        function aiPickTarget() {
-            // 1. Есть очередь добивания — берём из неё первую валидную клетку
-            while (aiCandidates.length > 0) {
-                const [r, c] = aiCandidates.shift();
-                if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) continue;
-                if (playerBoard[r][c] === 2 || playerBoard[r][c] === 3) continue;
-                return [r, c];
-            }
-
-            // 2. Свободный поиск: сначала только «шахматные» клетки
-            const open = [];
-            const openParity = [];
-            for (let r = 0; r < BOARD_SIZE; r++) {
-                for (let c = 0; c < BOARD_SIZE; c++) {
-                    if (playerBoard[r][c] === 0) {
-                        open.push([r, c]);
-                        if ((r + c) % 2 === 0) openParity.push([r, c]);
-                    }
-                }
-            }
-            if (open.length === 0) return null;
-            const list = openParity.length > 0 ? openParity : open;
-            return list[Math.floor(Math.random() * list.length)];
-        }
-
-        // Когда корабль потоплен — обводим его водой (корабли не могут стоять вплотную)
-        function aiMarkSunkSurroundings(ship) {
+        // Обводка потопленного корабля «водой»
+        function markSunkSurroundings(board, ship) {
             for (const [r, c] of ship.cells) {
                 for (let dr = -1; dr <= 1; dr++) {
                     for (let dc = -1; dc <= 1; dc++) {
-                        const nr = r + dr;
-                        const nc = c + dc;
-                        if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
-                        if (playerBoard[nr][nc] === 0) playerBoard[nr][nc] = 2;
+                        const nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE && board[nr][nc] === 0) {
+                            board[nr][nc] = 2;
+                        }
                     }
                 }
             }
         }
+
+        // ===== Вероятностный ИИ =====
+
+        // Клетка недоступна для размещения: промах или часть потопленного корабля
+        function isBlocked(r, c) {
+            const v = playerBoard[r][c];
+            if (v === 2) return true;
+            if (v === 3) {
+                const ship = findShip(playerShips, r, c);
+                return ship && ship.hits >= ship.cells.length;
+            }
+            return false;
+        }
+
+        function aiPickTarget() {
+            // 1. Сначала добиваем раненый корабль
+            while (aiCandidates.length > 0) {
+                const [r, c] = aiCandidates.shift();
+                if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && playerBoard[r][c] === 0) {
+                    return [r, c];
+                }
+            }
+            if (aiWounded.length > 0) { aiWounded = []; } // страховка от «залипания»
+
+            // 2. Вероятностный поиск
+            const alive = playerShips.filter(s => s.hits < s.cells.length).map(s => s.cells.length);
+
+            const scores = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+            for (const size of alive) {
+                // Горизонтальные размещения
+                for (let r = 0; r < BOARD_SIZE; r++) {
+                    for (let c = 0; c + size <= BOARD_SIZE; c++) {
+                        let ok = true;
+                        for (let i = 0; i < size; i++) {
+                            if (isBlocked(r, c + i)) { ok = false; break; }
+                        }
+                        if (!ok) continue;
+                        for (let i = 0; i < size; i++) {
+                            if (playerBoard[r][c + i] === 0) scores[r][c + i] += size;
+                        }
+                    }
+                }
+                // Вертикальные размещения
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    for (let r = 0; r + size <= BOARD_SIZE; r++) {
+                        let ok = true;
+                        for (let i = 0; i < size; i++) {
+                            if (isBlocked(r + i, c)) { ok = false; break; }
+                        }
+                        if (!ok) continue;
+                        for (let i = 0; i < size; i++) {
+                            if (playerBoard[r + i][c] === 0) scores[r + i][c] += size;
+                        }
+                    }
+                }
+            }
+
+            // Собираем клетки с максимальным счётом (среди ещё не стрелянных)
+            let best = [], bestScore = -1;
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (playerBoard[r][c] !== 0) continue;
+                    if (scores[r][c] > bestScore) {
+                        bestScore = scores[r][c];
+                        best = [[r, c]];
+                    } else if (scores[r][c] === bestScore) {
+                        best.push([r, c]);
+                    }
+                }
+            }
+            if (best.length === 0) return null;
+            return best[Math.floor(Math.random() * best.length)];
+        }
+
+        // ===== Ходы =====
 
         function startGame() {
             initBoards();
@@ -249,9 +414,8 @@
             placeShips(enemyBoard, enemyShips);
             gameActive = true;
             isPlayerTurn = true;
-            document.getElementById('status-message').innerText = "Твой ход!";
-            renderBoard('player-board', playerBoard, true);
-            renderBoard('enemy-board', enemyBoard, false);
+            document.getElementById('status-message').innerText = "Твой ход! Кликни по полю противника.";
+            renderAll();
         }
 
         function shoot(row, col) {
@@ -261,15 +425,16 @@
             if (result === "already") return;
 
             if (result === "hit") {
-                document.getElementById('status-message').innerText = "ПОПАДАНИЕ! Стреляй ещё раз!";
+                document.getElementById('status-message').innerText = "💥 ПОПАДАНИЕ! Стреляй ещё раз!";
             } else if (result === "sunk") {
-                document.getElementById('status-message').innerText = "УБИЛ! Корабль потоплен! Стреляй ещё раз!";
+                markSunkSurroundings(enemyBoard, findShip(enemyShips, row, col));
+                document.getElementById('status-message').innerText = "🔥 УБИЛ! Корабль потоплен! Стреляй ещё раз!";
             } else {
-                document.getElementById('status-message').innerText = "МИМО! Ход переходит противнику.";
+                document.getElementById('status-message').innerText = "Мимо! Ход переходит противнику...";
                 isPlayerTurn = false;
             }
 
-            renderBoard('enemy-board', enemyBoard, false);
+            renderAll();
             checkWin();
 
             if (gameActive && !isPlayerTurn) {
@@ -289,25 +454,22 @@
 
             if (result === "hit") {
                 aiWounded.push([r, c]);
-                msg = "КОМПЬЮТЕР ПОПАЛ! Он стреляет ещё раз...";
 
                 if (aiWounded.length === 1) {
-                    // Одно попадание — проверяем четырёх соседей
                     aiCandidates = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
                 } else {
-                    // Два и больше — знаем направление, добиваем по линии
-                    const sameRow = aiWounded.every(h => h[0] === r);
+                    const sameRow = aiWounded.every(p => p[0] === r);
                     if (sameRow) {
-                        const cols = aiWounded.map(h => h[1]);
+                        const cols = aiWounded.map(p => p[1]);
                         aiCandidates = [[r, Math.min(...cols) - 1], [r, Math.max(...cols) + 1]];
                     } else {
-                        const rows = aiWounded.map(h => h[0]);
+                        const rows = aiWounded.map(p => p[0]);
                         aiCandidates = [[Math.min(...rows) - 1, c], [Math.max(...rows) + 1, c]];
                     }
                 }
+                msg = "☠ Компьютер попал! Он стреляет ещё раз...";
             } else if (result === "sunk") {
-                const ship = findShip(playerShips, r, c);
-                aiMarkSunkSurroundings(ship);
+                markSunkSurroundings(playerBoard, findShip(playerShips, r, c));
                 aiWounded = [];
                 aiCandidates = [];
                 msg = "Компьютер ПОТОПИЛ твой корабль! Твой ход.";
@@ -316,16 +478,15 @@
             }
 
             document.getElementById('status-message').innerText = msg;
-            renderBoard('player-board', playerBoard, true);
+            renderAll();
             checkWin();
 
             if (gameActive) {
                 if (result === "hit") {
-                    // Попал — добивает дальше
                     setTimeout(enemyTurn, 1000);
                 } else {
                     isPlayerTurn = true;
-                    renderBoard('enemy-board', enemyBoard, false);
+                    renderAll();
                 }
             }
         }
@@ -334,14 +495,15 @@
             const enemyAlive = enemyShips.some(s => s.hits < s.cells.length);
             if (!enemyAlive) {
                 gameActive = false;
-                document.getElementById('status-message').innerText = "ПОЗДРАВЛЯЮ! ФЛОТ ПРОТИВНИКА УНИЧТОЖЕН! 🎉";
+                document.getElementById('status-message').innerText = "🏆 ПОБЕДА! Флот противника уничтожен!";
+                renderAll();
                 return;
             }
-
             const playerAlive = playerShips.some(s => s.hits < s.cells.length);
             if (!playerAlive) {
                 gameActive = false;
-                document.getElementById('status-message').innerText = "ТЫ ПРОИГРАЛ. Твой флот потоплен.";
+                document.getElementById('status-message').innerText = "💀 Поражение. Твой флот потоплен.";
+                renderAll();
             }
         }
 
